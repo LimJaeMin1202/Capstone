@@ -561,7 +561,6 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
         <div className="feedback-box" role="status" style={{ background: feedback.color }}>
           {feedback.msg}
         </div>
-        <ExerciseGuideCard exercise={exercise} guide={guide} cue={null} onOpen={handleOpenGuide} />
         <div className="info-grid">
           {mode === "hold" ? (
             <>
@@ -583,6 +582,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
             {saving ? "기록 저장 중..." : saveError ? "기록 저장 다시 시도" : "운동 완료 & 기록 저장"}
           </button>
         )}
+        <ExerciseGuideCard exercise={exercise} guide={guide} cue={null} onOpen={handleOpenGuide} />
       </div>
       <dialog
         className="motion-guide-dialog"

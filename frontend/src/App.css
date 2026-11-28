@@ -1163,10 +1163,17 @@
 }
 
 .motion-guide > .motion-guide-img {
+  grid-column: 1;
+  grid-row: 1;
   width: 56px;
   height: 56px;
   object-fit: cover;
   border-radius: 8px;
+}
+
+.motion-guide-copy {
+  grid-column: 2;
+  grid-row: 1;
 }
 
 .motion-guide-heading,
@@ -1203,6 +1210,7 @@
 
 .motion-guide > .motion-guide-btn {
   grid-column: 1 / -1;
+  grid-row: 2;
   width: 100%;
 }
 

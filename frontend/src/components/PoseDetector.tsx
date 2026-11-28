@@ -576,7 +576,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
           <InfoBox value={`${elapsed}s`} label="⏱ 운동 시간" />
           <InfoBox value={angleText} label="📐 현재 각도" className="angle-info-box" />
         </div>
-        {(phase === "ready" || phase === "exercising") && (
+        {phase !== "finished" && (
           <ExerciseGuideCard exercise={exercise} guide={guide} cue={null} onOpen={handleOpenGuide} />
         )}
         {saveError && <p className="state-msg error" role="alert">{saveError}</p>}

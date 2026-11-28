@@ -66,6 +66,7 @@ function App() {
   const path = location.pathname;
   const isRecordsTab = path.startsWith("/records");
   const isExerciseTab = !isRecordsTab;
+  const isWorkoutPage = path.startsWith("/exercise/");
 
   return (
     <div className="app">
@@ -135,7 +136,7 @@ function App() {
         </div>
       </header>
 
-      <main className="main">
+      <main className={isWorkoutPage ? "main main-workout" : "main"}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/exercise/:id" element={<ExercisePage />} />

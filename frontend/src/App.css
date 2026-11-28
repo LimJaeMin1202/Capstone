@@ -335,10 +335,6 @@
   flex: 1;
 }
 
-.main-workout {
-  max-width: 1480px;
-}
-
 /* ===== 상단 네비게이션 ===== */
 .navbar {
   position: sticky;
@@ -1271,10 +1267,6 @@
 .pose-video-col {
   flex: 1 1 760px;
   min-width: 0;
-}
-
-.exercise-detail .video-wrap {
-  max-width: none;
 }
 
 /* 운동 중 영상 좌상단 — 전체화면일 때 횟수 + 시간 같이 표시 */

@@ -561,6 +561,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
         <div className="feedback-box" role="status" style={{ background: feedback.color }}>
           {feedback.msg}
         </div>
+        <ExerciseGuideCard exercise={exercise} guide={guide} cue={null} onOpen={handleOpenGuide} />
         <div className="info-grid">
           {mode === "hold" ? (
             <>
@@ -576,9 +577,6 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
           <InfoBox value={`${elapsed}s`} label="⏱ 운동 시간" />
           <InfoBox value={angleText} label="📐 현재 각도" className="angle-info-box" />
         </div>
-        {phase !== "finished" && (
-          <ExerciseGuideCard exercise={exercise} guide={guide} cue={null} onOpen={handleOpenGuide} />
-        )}
         {saveError && <p className="state-msg error" role="alert">{saveError}</p>}
         {(phase === "exercising" || phase === "finished") && (
           <button type="button" className="finish-btn" onClick={handleFinish} disabled={saving}>

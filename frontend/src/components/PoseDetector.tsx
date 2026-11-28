@@ -528,6 +528,11 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
             className="cam-canvas"
             aria-hidden="true"
           />
+          {(phase === "ready" || phase === "exercising") && !cameraError && (
+            <button type="button" className="pose-guide-button" onClick={handleOpenGuide} aria-haspopup="dialog">
+              자세 보기
+            </button>
+          )}
           <button
             type="button"
             className="fullscreen-btn"

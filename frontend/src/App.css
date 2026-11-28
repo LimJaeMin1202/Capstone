@@ -1558,9 +1558,14 @@
 .pose-panel {
   flex: 0 1 340px;
   min-width: 280px;
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.pose-panel > .motion-guide {
+  margin-top: auto;
 }
 
 /* 정보 카드 2x2 그리드 — 자연 크기 유지 (글씨 크기에 따라 비율 안 망가짐) */

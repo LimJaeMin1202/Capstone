@@ -24,12 +24,12 @@ export function ExerciseGuideCard({ exercise, guide, cue, onOpen }: Props & {
       <div className="motion-guide-copy">
         <div className="motion-guide-heading">
           <h2>{cue ? "지금 할 동작" : "준비 자세"}</h2>
-          <button type="button" className="motion-guide-btn" aria-haspopup="dialog" onClick={onOpen}>
-            자세 보기
-          </button>
         </div>
         <p>{instruction}</p>
       </div>
+      <button type="button" className="motion-guide-btn" aria-haspopup="dialog" onClick={onOpen}>
+        자세 보기
+      </button>
     </section>
   );
 }

@@ -66,7 +66,6 @@ function App() {
   const path = location.pathname;
   const isRecordsTab = path.startsWith("/records");
   const isExerciseTab = !isRecordsTab;
-  const isWorkoutPage = path.startsWith("/exercise/");
 
   return (
     <div className="app">
@@ -77,7 +76,7 @@ function App() {
           onLogout={handleLogout}
         />
       )}
-      <header className={isWorkoutPage ? "navbar navbar-workout" : "navbar"}>
+      <header className="navbar">
         <div className="navbar-inner">
           <button
             type="button"

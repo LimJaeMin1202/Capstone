@@ -139,7 +139,7 @@ const handAtKnee = check(["wrist", "knee", "shoulder", "hip"],
 
 const RULES: Record<string, Rule> = {
   "seated-front-raise": {
-    sides: "both",
+    sides: "one",
     measurement: { joints: ["shoulder", "elbow"], calculate: armElevation },
     checks: [straightArm],
   },

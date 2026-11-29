@@ -4,7 +4,7 @@ Description=CareFit GitHub Actions runner
 [Service]
 Type=simple
 WorkingDirectory=%h/actions-runner-carefit
-ExecStart=%h/actions-runner-carefit/runsvc.sh
+ExecStart=/bin/bash %h/actions-runner-carefit/bin/runsvc.sh
 Restart=always
 RestartSec=10
 

@@ -499,7 +499,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
               <div className="ready-guide">
                 <div className="ready-guide-title">
                   {isSeatedFrontRaise
-                    ? "양쪽 어깨부터 손목까지 화면에 보이게 해주세요"
+                    ? "운동하는 팔의 어깨부터 손목까지 화면에 보이게 해주세요"
                     : <>카메라를 {cameraPosition === "측면" ? "옆쪽" : cameraPosition} 1.5~2m 거리에 두세요</>}
                 </div>
                 <div className="ready-guide-sub">

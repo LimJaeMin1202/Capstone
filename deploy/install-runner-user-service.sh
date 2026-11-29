@@ -6,7 +6,7 @@ service_name="carefit-runner.service"
 service_source="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/carefit-runner.service"
 service_target="$HOME/.config/systemd/user/$service_name"
 
-if [[ ! -x "$runner_dir/runsvc.sh" || ! -f "$runner_dir/.runner" ]]; then
+if [[ ! -f "$runner_dir/bin/runsvc.sh" || ! -f "$runner_dir/.runner" ]]; then
   echo "Configured CareFit runner not found at $runner_dir" >&2
   exit 1
 fi

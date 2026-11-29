@@ -4,7 +4,7 @@ import * as tf from "@tensorflow/tfjs";
 import type { ExerciseGuide } from "../data/exerciseGuides";
 import type { Exercise } from "../types/exercise";
 import { ExerciseSession, type SessionStats } from "../utils/exerciseSession";
-import { analyzePose, FRONT_RAISE_MIN_KEYPOINT_SCORE, isVisibleKeypoint } from "../utils/pose";
+import { analyzePose, isVisibleKeypoint } from "../utils/pose";
 import { ExerciseGuideCard, ExerciseGuideDetails } from "./ExerciseGuide";
 
 const CONNECTIONS: [number, number][] = [
@@ -89,9 +89,7 @@ async function waitForVideo(video: HTMLVideoElement, signal: AbortSignal) {
   await video.play();
 }
 
-function drawSkeleton(
-  canvas: HTMLCanvasElement, video: HTMLVideoElement, keypoints: poseDetection.Keypoint[], minScore?: number,
-) {
+function drawSkeleton(canvas: HTMLCanvasElement, video: HTMLVideoElement, keypoints: poseDetection.Keypoint[]) {
   if (canvas.width !== video.videoWidth) canvas.width = video.videoWidth;
   if (canvas.height !== video.videoHeight) canvas.height = video.videoHeight;
   const ctx = canvas.getContext("2d");
@@ -105,7 +103,7 @@ function drawSkeleton(
   for (const [i, j] of CONNECTIONS) {
     const a = keypoints[i];
     const b = keypoints[j];
-    if (!isVisibleKeypoint(a, minScore) || !isVisibleKeypoint(b, minScore)) continue;
+    if (!isVisibleKeypoint(a) || !isVisibleKeypoint(b)) continue;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
@@ -113,7 +111,7 @@ function drawSkeleton(
   }
   ctx.fillStyle = "#ff4081";
   for (const point of keypoints) {
-    if (!isVisibleKeypoint(point, minScore)) continue;
+    if (!isVisibleKeypoint(point)) continue;
     ctx.beginPath();
     ctx.arc(point.x, point.y, 5, 0, 2 * Math.PI);
     ctx.fill();
@@ -128,12 +126,11 @@ function smoothAngle(previous: number | null, angle: number | undefined) {
 
 export default function PoseDetector({ exercise, guide, onComplete }: Props) {
   const { holdSeconds, mode, cameraPosition } = guide;
-  const isSeatedFrontRaise = exercise.id === "seated-front-raise";
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoWrapRef = useRef<HTMLDivElement>(null);
   const guideDialogRef = useRef<HTMLDialogElement>(null);
-  const guideOpenRef = useRef(false);
+  const guideCloseTimer = useRef<number | null>(null);
   const phaseRef = useRef<Phase>("loading");
   const sessionRef = useRef<ExerciseSession | null>(null);
   const countdownTimer = useRef<number | null>(null);
@@ -154,6 +151,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [guideClosing, setGuideClosing] = useState(false);
 
   useEffect(() => {
     const handleFullscreen = () => setIsFullscreen(!!document.fullscreenElement);
@@ -167,6 +165,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
       document.removeEventListener("fullscreenchange", handleFullscreen);
       window.clearInterval(timer);
       if (countdownTimer.current !== null) window.clearInterval(countdownTimer.current);
+      if (guideCloseTimer.current !== null) window.clearTimeout(guideCloseTimer.current);
     };
   }, []);
 
@@ -261,9 +260,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
       let color = GUIDE_COLOR;
 
       if (missing) {
-        message = pose.hint ?? (isSeatedFrontRaise
-          ? "팔 위치를 측정하지 못했어요. 팔이 보이도록 카메라 옆쪽에서 다시 시도해 주세요"
-          : "필요한 관절이 화면에 보이게 해주세요");
+        message = pose.hint ?? "필요한 관절이 화면에 보이게 해주세요";
         color = WARNING_COLOR;
       } else if (pendingCount !== null) {
         message = "🎉 " + pendingCount + "회 완료! 다음 자세 준비";
@@ -298,7 +295,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
         return;
       }
       const captureTime = performance.now();
-      if (document.hidden || guideOpenRef.current) {
+      if (document.hidden) {
         lastFreshFrameTime = captureTime;
         sessionRef.current?.interrupt();
       } else if (video!.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video!.currentTime !== lastVideoTime) {
@@ -310,7 +307,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
           const poses = await detector.estimatePoses(video!);
           if (abort.signal.aborted) return;
           const points = poses[0]?.keypoints ?? [];
-          drawSkeleton(canvas!, video!, points, isSeatedFrontRaise ? FRONT_RAISE_MIN_KEYPOINT_SCORE : undefined);
+          drawSkeleton(canvas!, video!, points);
           if (duringExercise) updateExercise(points, captureTime);
         } catch {
           cameraFailed("자세 인식이 멈췄어요. 카메라를 다시 연결해 주세요.");
@@ -367,7 +364,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
 
     void initialize();
     return stop;
-  }, [cameraAttempt, exercise, isSeatedFrontRaise, mode]);
+  }, [cameraAttempt, exercise, mode]);
 
   function retryCamera() {
     setCameraError(null);
@@ -403,15 +400,24 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
   function handleOpenGuide() {
     const dialog = guideDialogRef.current;
     if (!dialog || dialog.open) return;
-    sessionRef.current?.interrupt();
-    setHoldCountdown(null);
-    dialog.showModal();
-    guideOpenRef.current = true;
+    dialog.show();
   }
 
   function handleCloseGuide() {
-    guideOpenRef.current = false;
-    sessionRef.current?.interrupt();
+    if (guideCloseTimer.current !== null) window.clearTimeout(guideCloseTimer.current);
+    guideCloseTimer.current = null;
+    setGuideClosing(false);
+  }
+
+  function handleRequestCloseGuide() {
+    const dialog = guideDialogRef.current;
+    if (!dialog?.open || guideCloseTimer.current !== null) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      dialog.close();
+      return;
+    }
+    setGuideClosing(true);
+    guideCloseTimer.current = window.setTimeout(() => dialog.close(), 240);
   }
 
   async function handleFinish() {
@@ -502,14 +508,10 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
             <div className="video-overlay video-overlay-ready">
               <div className="ready-guide">
                 <div className="ready-guide-title">
-                  {isSeatedFrontRaise
-                    ? "운동하는 팔의 어깨부터 손목까지 화면에 보이게 해주세요"
-                    : <>카메라를 {cameraPosition === "측면" ? "옆쪽" : cameraPosition} 1.5~2m 거리에 두세요</>}
+                  카메라를 {cameraPosition === "측면" ? "옆쪽" : cameraPosition} 1.5~2m 거리에 두세요
                 </div>
                 <div className="ready-guide-sub">
-                  {isSeatedFrontRaise
-                    ? "팔을 앞으로 뻗을 공간이 보이도록 카메라를 대각선에 놓아 주세요."
-                    : cameraPosition === "측면"
+                  {cameraPosition === "측면"
                     ? "이 운동은 옆모습으로 측정해요. 머리부터 발끝까지 옆모습이 보이게 해주세요."
                     : cameraPosition === "대각선"
                       ? "몸 앞쪽 움직임과 양쪽 관절이 보이도록 앞옆으로 카메라를 놓아 주세요."
@@ -591,21 +593,30 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
           </button>
         )}
         <ExerciseGuideCard exercise={exercise} guide={guide} cue={null} onOpen={handleOpenGuide} />
+        <dialog
+          className={`motion-guide-dialog${guideClosing ? " is-closing" : ""}`}
+          ref={guideDialogRef}
+          onClose={handleCloseGuide}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              handleRequestCloseGuide();
+            }
+          }}
+          aria-labelledby="motion-guide-dialog-title"
+          aria-modal="false"
+        >
+          <header className="motion-guide-dialog-header">
+            <h2 id="motion-guide-dialog-title">{exercise.name}</h2>
+            <button type="button" className="motion-guide-btn" onClick={handleRequestCloseGuide}>
+              닫기
+            </button>
+          </header>
+          <div className="motion-guide-dialog-body">
+            <ExerciseGuideDetails exercise={exercise} guide={guide} />
+          </div>
+        </dialog>
       </div>
-      <dialog
-        className="motion-guide-dialog"
-        ref={guideDialogRef}
-        onClose={handleCloseGuide}
-        aria-labelledby="motion-guide-dialog-title"
-      >
-        <header className="motion-guide-dialog-header">
-          <h2 id="motion-guide-dialog-title">{exercise.name}</h2>
-          <button type="button" className="motion-guide-btn" onClick={() => guideDialogRef.current?.close()}>
-            닫기
-          </button>
-        </header>
-        <ExerciseGuideDetails exercise={exercise} guide={guide} />
-      </dialog>
     </div>
   );
 }

@@ -32,8 +32,6 @@ export const CAMERA_FRAME_INSET = 0.04;
 const MIN_SEGMENT_PIXELS = 2;
 // 화면에서 크게 굽은 팔다리를 분리하는 보조 기준이다.
 const EXTENDED_ANGLE = 150;
-export const FRONT_RAISE_MIN_KEYPOINT_SCORE = 0.2;
-const FRONT_RAISE_EXTENDED_ANGLE = 130;
 
 function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -50,17 +48,17 @@ export function calcAngle(a: Point, b: Point, c: Point): number | null {
   return Math.round((Math.acos(cosine) * 180) / Math.PI);
 }
 
-export function isVisibleKeypoint(point: Keypoint | undefined, minScore = MIN_KEYPOINT_SCORE): point is Keypoint {
+export function isVisibleKeypoint(point: Keypoint | undefined): point is Keypoint {
   return !!point && Number.isFinite(point.x) && Number.isFinite(point.y)
-    && (point.score ?? 0) >= minScore;
+    && (point.score ?? 0) >= MIN_KEYPOINT_SCORE;
 }
 
-function readPoint(points: Keypoint[], side: Side, joint: JointRef, minScore = MIN_KEYPOINT_SCORE): Point | undefined {
+function readPoint(points: Keypoint[], side: Side, joint: JointRef): Point | undefined {
   const isOpposite = joint.startsWith("other:");
   const name = (isOpposite ? joint.slice(6) : joint) as Joint;
   const index = (side === "left") !== isOpposite ? 0 : 1;
   const point = points[INDICES[name][index]];
-  return isVisibleKeypoint(point, minScore) ? point : undefined;
+  return isVisibleKeypoint(point) ? point : undefined;
 }
 
 export function judgeLevel(angle: number, exercise: Exercise): Level {
@@ -78,16 +76,9 @@ interface Check {
   hint: string;
 }
 
-interface Measurement {
-  joints: JointRef[];
-  calculate: (...points: Point[]) => number | null;
-}
-
 interface Rule {
   sides: "one" | "both" | "front";
   checks: Check[];
-  measurement?: Measurement;
-  minScore?: number;
   angleDirection?: "increasing" | "decreasing";
   limitDepth?: boolean;
   release?: Pick<Check, "joints" | "matches">;
@@ -110,12 +101,6 @@ function extended(a: Point, b: Point, c: Point) {
   return angle === null ? null : angle >= EXTENDED_ANGLE;
 }
 
-function armElevation(shoulder: Point, elbow: Point): number | null {
-  const span = distance(shoulder, elbow);
-  if (span < MIN_SEGMENT_PIXELS) return null;
-  return calcAngle({ x: shoulder.x, y: shoulder.y + span }, shoulder, elbow);
-}
-
 function raised(hip: Point, upper: Point) {
   const span = distance(hip, upper);
   return span < MIN_SEGMENT_PIXELS ? null : hip.y - upper.y > span * 0.12;
@@ -136,21 +121,12 @@ function forwardOf(origin: Point, point: Point, axisStart: Point, axisEnd: Point
 const tallTorso = check(["shoulder", "hip"], upright, "상체를 곧게 세워 주세요");
 const seatedThigh = check(["hip", "knee"], horizontal, "의자에 앉아 허벅지를 화면에 보여 주세요");
 const straightArm = check(["shoulder", "elbow", "wrist"], extended, "팔꿈치를 가이드 자세에 맞춰 펴 주세요");
-const frontRaiseStraightArm = check(["shoulder", "elbow", "wrist"], (shoulder, elbow, wrist) => {
-  const angle = calcAngle(shoulder, elbow, wrist);
-  return angle === null ? null : angle >= FRONT_RAISE_EXTENDED_ANGLE;
-}, "팔꿈치를 가볍게 펴 주세요");
 const straightLeg = check(["hip", "knee", "ankle"], extended, "들어 올린 다리의 무릎을 가이드에 맞춰 펴 주세요");
 const handAtKnee = check(["wrist", "knee", "shoulder", "hip"],
   (w, k, s, h) => closeTo(w, k, s, h, 0.45), "손을 같은 쪽 무릎 가까이에 두세요");
 
 const RULES: Record<string, Rule> = {
-  "seated-front-raise": {
-    sides: "one",
-    measurement: { joints: ["shoulder", "elbow"], calculate: armElevation },
-    minScore: FRONT_RAISE_MIN_KEYPOINT_SCORE,
-    checks: [frontRaiseStraightArm],
-  },
+  "seated-front-raise": { sides: "one", checks: [] },
   "seated-lateral-raise": { sides: "both", checks: [
     check(["shoulder", "elbow", "other:shoulder"], (s, e, other) =>
       (e.x - s.x) * (s.x - other.x) > 0 && e.y >= s.y - distance(s, e) * 0.12,
@@ -316,28 +292,21 @@ export interface PoseAnalysis {
   hint: string | null;
 }
 
-function observeForm(points: Keypoint[], side: Side, form: Pick<Check, "joints" | "matches">, minScore = MIN_KEYPOINT_SCORE) {
-  const required = form.joints.map((joint) => readPoint(points, side, joint, minScore));
+function observeForm(points: Keypoint[], side: Side, form: Pick<Check, "joints" | "matches">) {
+  const required = form.joints.map((joint) => readPoint(points, side, joint));
   return required.every((point) => point !== undefined) ? form.matches(...required) : null;
 }
 
 function evaluateSide(points: Keypoint[], exercise: Exercise, rule: Rule, side: Side): SideResult | null {
-  let angle: number | null;
-  if (rule.measurement) {
-    const required = rule.measurement.joints.map((joint) => readPoint(points, side, joint, rule.minScore));
-    angle = required.every((point) => point !== undefined)
-      ? rule.measurement.calculate(...required as Point[]) : null;
-  } else {
-    const a = readPoint(points, side, JOINT_NAMES[exercise.jointA]!, rule.minScore);
-    const b = readPoint(points, side, JOINT_NAMES[exercise.jointB]!, rule.minScore);
-    const c = readPoint(points, side, JOINT_NAMES[exercise.jointC]!, rule.minScore);
-    angle = a && b && c ? calcAngle(a, b, c) : null;
-  }
+  const a = readPoint(points, side, JOINT_NAMES[exercise.jointA]!);
+  const b = readPoint(points, side, JOINT_NAMES[exercise.jointB]!);
+  const c = readPoint(points, side, JOINT_NAMES[exercise.jointC]!);
+  const angle = a && b && c ? calcAngle(a, b, c) : null;
   if (angle === null) return null;
 
   let hint: string | null = null;
   for (const form of rule.checks) {
-    const matches = observeForm(points, side, form, rule.minScore);
+    const matches = observeForm(points, side, form);
     if (matches === null) return null;
     if (!matches) hint ??= form.hint;
   }
@@ -346,7 +315,7 @@ function evaluateSide(points: Keypoint[], exercise: Exercise, rule: Rule, side: 
   }
   const angleLevel = judgeLevel(angle, exercise);
   const level = hint ? "fail" : angleLevel;
-  const released = rule.release ? observeForm(points, side, rule.release, rule.minScore) === true : angleLevel === "fail";
+  const released = rule.release ? observeForm(points, side, rule.release) === true : angleLevel === "fail";
   return {
     side,
     angle,
@@ -387,7 +356,7 @@ export function getCameraFramingIssue(
   points: Keypoint[], exercise: Exercise, width: number, height: number,
 ): string | null {
   const rule = exerciseRule(exercise);
-  if (!points.some((point) => isVisibleKeypoint(point, rule?.minScore))) return "몸이 카메라에 보이게 해주세요";
+  if (!points.some(isVisibleKeypoint)) return "몸이 카메라에 보이게 해주세요";
   if (!rule || width <= 0 || height <= 0) return "카메라 영상을 확인하고 있어요";
   const a = JOINT_NAMES[exercise.jointA];
   const b = JOINT_NAMES[exercise.jointB];
@@ -402,11 +371,11 @@ export function getCameraFramingIssue(
   }
 
   const joints = new Set<JointRef>([
-    ...(rule.measurement?.joints ?? [a, b, c]),
+    a, b, c,
     ...rule.checks.flatMap((form) => form.joints),
     ...(rule.release?.joints ?? []),
   ]);
-  const missingOn = (side: Side) => [...joints].filter((joint) => outside(readPoint(points, side, joint, rule.minScore)));
+  const missingOn = (side: Side) => [...joints].filter((joint) => outside(readPoint(points, side, joint)));
 
   let missing: JointRef[];
   if (rule.sides === "front") {

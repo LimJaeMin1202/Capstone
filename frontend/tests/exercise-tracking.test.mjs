@@ -78,48 +78,33 @@ test("camera framing accepts the rest pose and flags out-of-frame or unreliable 
   const points = both({ ...front, ...droppedArms });
   assert.equal(analyzePose(points, exercise).best?.level, "fail");
   assert.equal(getCameraFramingIssue(points, exercise, 640, 480), null);
-  points[right.w].x = 639;
+  points[right.h].x = 639;
   assert.equal(getCameraFramingIssue(points, exercise, 640, 480), null);
-  points[left.w].x = 639;
-  assert.match(getCameraFramingIssue(points, exercise, 640, 480), /손목/);
-  points[right.w] = { x: 300, y: 250, score: 0.19 };
-  assert.match(getCameraFramingIssue(points, exercise, 640, 480), /손목/);
+  points[left.h].x = 639;
+  assert.match(getCameraFramingIssue(points, exercise, 640, 480), /골반/);
+  points[right.h] = { x: 300, y: 250, score: 0.29 };
+  assert.match(getCameraFramingIssue(points, exercise, 640, 480), /골반/);
   assert.match(getCameraFramingIssue([], exercise, 640, 480), /몸이 카메라에/);
 });
 
-test("seated front raise checks the visible arm's elbow without hip or knee keypoints", () => {
+test("seated front raise uses the original hip-shoulder-elbow angle on either side", () => {
   const exercise = exercises.find(({ id }) => id === "seated-front-raise");
   for (const [angle, expected] of [[59, "fail"], [60, "success"], [89, "success"], [90, "perfect"]]) {
     const radians = angle * Math.PI / 180;
     const elbow = [100 * Math.sin(radians), 100 * Math.cos(radians)];
-    const points = both({ s: [0, 0], e: elbow, w: elbow.map((value) => value * 2) });
+    const points = pose({ h: [0, 100], s: [0, 0], e: elbow });
     assert.equal(analyzePose(points, exercise).best?.level, expected, `${angle} degrees`);
   }
-  const raised = both({ s: [0, 0], e: [40, 0], w: [80, 0] });
+  const raised = pose({ h: [0, 60], s: [0, 0], e: [40, 0] });
   assert.equal(analyzePose(raised, exercise).best?.angle, 90);
   assert.equal(analyzePose(raised, exercise).best?.level, "perfect");
   assert.equal(getCameraFramingIssue(raised, exercise, 640, 480), null);
-  const oneArm = pose({ s: [0, 0], e: [40, 0], w: [80, 0] });
-  assert.equal(analyzePose(oneArm, exercise).best?.level, "perfect");
-  assert.equal(getCameraFramingIssue(oneArm, exercise, 640, 480), null);
-
-  const bent = pose({ s: [0, 0], e: [40, 0], w: [40, -40] });
-  assert.equal(analyzePose(bent, exercise).best?.level, "fail");
-  for (const [elbowAngle, expected] of [[129, "fail"], [130, "perfect"]]) {
-    const bend = (180 - elbowAngle) * Math.PI / 180;
-    const wrist = [40 + 40 * Math.cos(bend), 40 * Math.sin(bend)];
-    assert.equal(analyzePose(pose({ s: [0, 0], e: [40, 0], w: wrist }), exercise).best?.level,
-      expected, `elbow ${elbowAngle} degrees`);
-  }
-  const lowConfidence = oneArm.map((point, index) => index === left.w ? { ...point, score: 0.25 } : point);
-  assert.equal(analyzePose(lowConfidence, exercise).best?.level, "perfect");
-  const unreliable = oneArm.map((point, index) => index === left.w ? { ...point, score: 0.19 } : point);
-  assert.equal(analyzePose(unreliable, exercise).best, null);
-  const lowered = both({ s: [0, 0], e: [0, 40], w: [0, 80] });
+  const bentWrist = pose({ h: [0, 60], s: [0, 0], e: [40, 0], w: [40, -40] });
+  assert.equal(analyzePose(bentWrist, exercise).best?.level, "perfect");
+  const lowered = pose({ h: [0, 60], s: [0, 0], e: [0, 40] });
   assert.equal(analyzePose(lowered, exercise).best?.level, "fail");
-
-  const hiddenWrist = raised.map((point, index) => index === right.w ? { ...point, score: 0.19 } : point);
-  assert.equal(analyzePose(hiddenWrist, exercise).best?.level, "perfect");
+  const hiddenHip = raised.map((point, index) => index === left.h ? { ...point, score: 0.29 } : point);
+  assert.equal(analyzePose(hiddenHip, exercise).best, null);
 });
 
 test("camera framing follows one-side and front-leg requirements", () => {
@@ -147,7 +132,7 @@ test("camera readiness expires through loss, silence and restart", () => {
 
 const cases = {
   "seated-front-raise": [
-    both(front), both({ ...front, w: [40, -40] }), both({ ...front, ...droppedArms }),
+    both(front), both({ ...front, ...droppedArms }), both({ ...front, ...droppedArms }),
   ],
   "seated-lateral-raise": [
     pose({ s: [-20, 0], h: [-20, 60], e: [-60, 0] }, { s: [20, 0], h: [20, 60], e: [60, 0] }),
@@ -296,7 +281,13 @@ for (const [id, [correct, compensation, rest]] of Object.entries(cases)) {
 
 const frontExercise = exercises.find((ex) => ex.id === "seated-front-raise");
 const [frontGood, , frontRest] = cases[frontExercise.id];
-const frontOccluded = frontGood.map((point, i) => i === left.w || i === right.w ? { ...point, score: 0.19 } : point);
+const frontOccluded = frontGood.map((point, i) => i === left.h || i === right.h ? { ...point, score: 0.29 } : point);
+
+test("seated front raise completes a repetition using only the original three joints", () => {
+  const raised = pose({ h: [0, 60], s: [0, 0], e: [40, 0] });
+  const lowered = pose({ h: [0, 60], s: [0, 0], e: [0, 40] });
+  assert.equal(playCycle(frontExercise, raised, lowered).goodCount, 1);
+});
 
 function completeFrontHold(session) {
   for (let time = 0; time <= 2400; time += 100) observe(session, frontExercise, frontGood, time);

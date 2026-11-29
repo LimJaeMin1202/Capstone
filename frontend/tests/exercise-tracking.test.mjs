@@ -82,7 +82,7 @@ test("camera framing accepts the rest pose and flags out-of-frame or unreliable 
   assert.equal(getCameraFramingIssue(points, exercise, 640, 480), null);
   points[left.w].x = 639;
   assert.match(getCameraFramingIssue(points, exercise, 640, 480), /손목/);
-  points[right.w] = { x: 300, y: 250, score: 0.29 };
+  points[right.w] = { x: 300, y: 250, score: 0.19 };
   assert.match(getCameraFramingIssue(points, exercise, 640, 480), /손목/);
   assert.match(getCameraFramingIssue([], exercise, 640, 480), /몸이 카메라에/);
 });
@@ -105,10 +105,20 @@ test("seated front raise checks the visible arm's elbow without hip or knee keyp
 
   const bent = pose({ s: [0, 0], e: [40, 0], w: [40, -40] });
   assert.equal(analyzePose(bent, exercise).best?.level, "fail");
+  for (const [elbowAngle, expected] of [[129, "fail"], [130, "perfect"]]) {
+    const bend = (180 - elbowAngle) * Math.PI / 180;
+    const wrist = [40 + 40 * Math.cos(bend), 40 * Math.sin(bend)];
+    assert.equal(analyzePose(pose({ s: [0, 0], e: [40, 0], w: wrist }), exercise).best?.level,
+      expected, `elbow ${elbowAngle} degrees`);
+  }
+  const lowConfidence = oneArm.map((point, index) => index === left.w ? { ...point, score: 0.25 } : point);
+  assert.equal(analyzePose(lowConfidence, exercise).best?.level, "perfect");
+  const unreliable = oneArm.map((point, index) => index === left.w ? { ...point, score: 0.19 } : point);
+  assert.equal(analyzePose(unreliable, exercise).best, null);
   const lowered = both({ s: [0, 0], e: [0, 40], w: [0, 80] });
   assert.equal(analyzePose(lowered, exercise).best?.level, "fail");
 
-  const hiddenWrist = raised.map((point, index) => index === right.w ? { ...point, score: 0.29 } : point);
+  const hiddenWrist = raised.map((point, index) => index === right.w ? { ...point, score: 0.19 } : point);
   assert.equal(analyzePose(hiddenWrist, exercise).best?.level, "perfect");
 });
 
@@ -286,7 +296,7 @@ for (const [id, [correct, compensation, rest]] of Object.entries(cases)) {
 
 const frontExercise = exercises.find((ex) => ex.id === "seated-front-raise");
 const [frontGood, , frontRest] = cases[frontExercise.id];
-const frontOccluded = frontGood.map((point, i) => i === left.w || i === right.w ? { ...point, score: 0.29 } : point);
+const frontOccluded = frontGood.map((point, i) => i === left.w || i === right.w ? { ...point, score: 0.19 } : point);
 
 function completeFrontHold(session) {
   for (let time = 0; time <= 2400; time += 100) observe(session, frontExercise, frontGood, time);

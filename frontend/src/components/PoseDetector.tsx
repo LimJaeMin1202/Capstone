@@ -4,7 +4,7 @@ import * as tf from "@tensorflow/tfjs";
 import type { ExerciseGuide } from "../data/exerciseGuides";
 import type { Exercise } from "../types/exercise";
 import { ExerciseSession, type SessionStats } from "../utils/exerciseSession";
-import { analyzePose, isVisibleKeypoint } from "../utils/pose";
+import { analyzePose, FRONT_RAISE_MIN_KEYPOINT_SCORE, isVisibleKeypoint } from "../utils/pose";
 import { ExerciseGuideCard, ExerciseGuideDetails } from "./ExerciseGuide";
 
 const CONNECTIONS: [number, number][] = [
@@ -89,7 +89,9 @@ async function waitForVideo(video: HTMLVideoElement, signal: AbortSignal) {
   await video.play();
 }
 
-function drawSkeleton(canvas: HTMLCanvasElement, video: HTMLVideoElement, keypoints: poseDetection.Keypoint[]) {
+function drawSkeleton(
+  canvas: HTMLCanvasElement, video: HTMLVideoElement, keypoints: poseDetection.Keypoint[], minScore?: number,
+) {
   if (canvas.width !== video.videoWidth) canvas.width = video.videoWidth;
   if (canvas.height !== video.videoHeight) canvas.height = video.videoHeight;
   const ctx = canvas.getContext("2d");
@@ -103,7 +105,7 @@ function drawSkeleton(canvas: HTMLCanvasElement, video: HTMLVideoElement, keypoi
   for (const [i, j] of CONNECTIONS) {
     const a = keypoints[i];
     const b = keypoints[j];
-    if (!isVisibleKeypoint(a) || !isVisibleKeypoint(b)) continue;
+    if (!isVisibleKeypoint(a, minScore) || !isVisibleKeypoint(b, minScore)) continue;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
@@ -111,7 +113,7 @@ function drawSkeleton(canvas: HTMLCanvasElement, video: HTMLVideoElement, keypoi
   }
   ctx.fillStyle = "#ff4081";
   for (const point of keypoints) {
-    if (!isVisibleKeypoint(point)) continue;
+    if (!isVisibleKeypoint(point, minScore)) continue;
     ctx.beginPath();
     ctx.arc(point.x, point.y, 5, 0, 2 * Math.PI);
     ctx.fill();
@@ -259,7 +261,9 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
       let color = GUIDE_COLOR;
 
       if (missing) {
-        message = pose.hint ?? "필요한 관절이 화면에 보이게 해주세요";
+        message = pose.hint ?? (isSeatedFrontRaise
+          ? "팔 위치를 측정하지 못했어요. 팔이 보이도록 카메라 옆쪽에서 다시 시도해 주세요"
+          : "필요한 관절이 화면에 보이게 해주세요");
         color = WARNING_COLOR;
       } else if (pendingCount !== null) {
         message = "🎉 " + pendingCount + "회 완료! 다음 자세 준비";
@@ -306,7 +310,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
           const poses = await detector.estimatePoses(video!);
           if (abort.signal.aborted) return;
           const points = poses[0]?.keypoints ?? [];
-          drawSkeleton(canvas!, video!, points);
+          drawSkeleton(canvas!, video!, points, isSeatedFrontRaise ? FRONT_RAISE_MIN_KEYPOINT_SCORE : undefined);
           if (duringExercise) updateExercise(points, captureTime);
         } catch {
           cameraFailed("자세 인식이 멈췄어요. 카메라를 다시 연결해 주세요.");
@@ -363,7 +367,7 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
 
     void initialize();
     return stop;
-  }, [cameraAttempt, exercise, mode]);
+  }, [cameraAttempt, exercise, isSeatedFrontRaise, mode]);
 
   function retryCamera() {
     setCameraError(null);

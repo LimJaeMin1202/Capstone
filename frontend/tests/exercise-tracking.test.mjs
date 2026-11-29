@@ -289,6 +289,20 @@ test("seated front raise completes a repetition using only the original three jo
   assert.equal(playCycle(frontExercise, raised, lowered).goodCount, 1);
 });
 
+test("seated front raise can finish a hold and release at a 500 ms model cadence", () => {
+  const session = new ExerciseSession("rep", 2, 0);
+  const raised = pose({ h: [0, 60], s: [0, 0], e: [40, 0] });
+  const lowered = pose({ h: [0, 60], s: [0, 0], e: [0, 40] });
+  let progress;
+  for (let time = 0; time <= 2500; time += 500) progress = observe(session, frontExercise, raised, time);
+  assert.equal(progress.phase, "satisfied");
+  assert.equal(session.stats(2500).goodCount, 0);
+  for (let time = 3000; time <= 4000; time += 500) observe(session, frontExercise, lowered, time);
+  assert.equal(session.stats(4000).goodCount, 1);
+  observe(session, frontExercise, lowered, 4500);
+  assert.equal(session.stats(4500).goodCount, 1);
+});
+
 function completeFrontHold(session) {
   for (let time = 0; time <= 2400; time += 100) observe(session, frontExercise, frontGood, time);
 }

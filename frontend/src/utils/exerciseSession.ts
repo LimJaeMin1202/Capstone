@@ -1,7 +1,8 @@
 import type { ExerciseMode } from "../data/exerciseGuides";
 import type { PoseAnalysis, Side } from "./pose.ts";
 
-const MAX_SAMPLE_GAP_MS = 300;
+const OUTSIDE_GRACE_MS = 300;
+const MAX_MEASURED_INTERVAL_MS = 1000;
 const HOLD_COMPLETION_DELAY_MS = 400;
 const RELEASE_CONFIRM_MS = 400;
 
@@ -53,7 +54,7 @@ export class ExerciseSession {
       : pose.released ? "released" : "outside";
     const previous = this.previous;
     const gap = previous ? now - previous.time : 0;
-    const interval = gap > 0 && gap <= MAX_SAMPLE_GAP_MS ? gap : 0;
+    const interval = gap > 0 && gap <= MAX_MEASURED_INTERVAL_MS ? gap : 0;
     this.totalFrames++;
     if (best) {
       this.previous = { kind, time: now };
@@ -126,7 +127,7 @@ export class ExerciseSession {
   }
 
   private interrupted(now: number) {
-    return this.lastMatchAt !== null && now - this.lastMatchAt >= MAX_SAMPLE_GAP_MS;
+    return this.lastMatchAt !== null && now - this.lastMatchAt >= OUTSIDE_GRACE_MS;
   }
 
   private resetRep() {

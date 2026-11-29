@@ -29,6 +29,9 @@ function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const [showProfile, setShowProfile] = useState(false);
+  const [hiddenNavbarLocationKey, setHiddenNavbarLocationKey] = useState<string | null>(null);
+  const isWorkoutPage = location.pathname.startsWith("/exercise/");
+  const navbarHidden = isWorkoutPage && hiddenNavbarLocationKey === location.key;
 
   // 글씨 크기 (localStorage에 저장, 로그인 전후 모두 적용)
   const [fontSize, setFontSize] = useState<FontSize>(
@@ -39,6 +42,37 @@ function App() {
     document.documentElement.setAttribute("data-font-size", fontSize);
     localStorage.setItem("font-size", fontSize);
   }, [fontSize]);
+
+  useEffect(() => {
+    if (!isWorkoutPage) return;
+
+    let previousY = window.scrollY;
+    let distance = 0;
+    const handleScroll = () => {
+      const currentY = Math.max(0, window.scrollY);
+      const delta = currentY - previousY;
+      previousY = currentY;
+
+      if (currentY <= 80) {
+        distance = 0;
+        setHiddenNavbarLocationKey(null);
+        return;
+      }
+      if (delta === 0) return;
+
+      distance = Math.sign(delta) === Math.sign(distance) ? distance + delta : delta;
+      if (distance >= 18) {
+        setHiddenNavbarLocationKey(location.key);
+        distance = 0;
+      } else if (distance <= -12) {
+        setHiddenNavbarLocationKey(null);
+        distance = 0;
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [isWorkoutPage, location.key]);
 
   function handleLogout() {
     navigate("/");
@@ -76,7 +110,10 @@ function App() {
           onLogout={handleLogout}
         />
       )}
-      <header className="navbar">
+      <header
+        className={`navbar${isWorkoutPage ? " navbar-workout" : ""}${navbarHidden ? " navbar-hidden" : ""}`}
+        onFocusCapture={() => setHiddenNavbarLocationKey(null)}
+      >
         <div className="navbar-inner">
           <button
             type="button"

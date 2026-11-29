@@ -345,6 +345,20 @@
   box-shadow: var(--shadow);
 }
 
+.navbar-workout {
+  transition: transform 240ms ease;
+}
+
+.navbar-workout.navbar-hidden {
+  transform: translateY(-100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navbar-workout {
+    transition: none;
+  }
+}
+
 .navbar-inner {
   max-width: 1200px;
   margin: 0 auto;

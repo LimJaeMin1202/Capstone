@@ -76,9 +76,15 @@ interface Check {
   hint: string;
 }
 
+interface Measurement {
+  joints: JointRef[];
+  calculate: (...points: Point[]) => number | null;
+}
+
 interface Rule {
   sides: "one" | "both" | "front";
   checks: Check[];
+  measurement?: Measurement;
   angleDirection?: "increasing" | "decreasing";
   limitDepth?: boolean;
   release?: Pick<Check, "joints" | "matches">;
@@ -99,6 +105,12 @@ function horizontal(a: Point, b: Point) {
 function extended(a: Point, b: Point, c: Point) {
   const angle = calcAngle(a, b, c);
   return angle === null ? null : angle >= EXTENDED_ANGLE;
+}
+
+function armElevation(shoulder: Point, elbow: Point): number | null {
+  const span = distance(shoulder, elbow);
+  if (span < MIN_SEGMENT_PIXELS) return null;
+  return calcAngle({ x: shoulder.x, y: shoulder.y + span }, shoulder, elbow);
 }
 
 function raised(hip: Point, upper: Point) {
@@ -126,11 +138,11 @@ const handAtKnee = check(["wrist", "knee", "shoulder", "hip"],
   (w, k, s, h) => closeTo(w, k, s, h, 0.45), "손을 같은 쪽 무릎 가까이에 두세요");
 
 const RULES: Record<string, Rule> = {
-  "seated-front-raise": { sides: "both", checks: [
-    seatedThigh,
-    check(["shoulder", "elbow", "hip", "knee"], forwardOf, "양팔을 몸 앞쪽으로 들어 올려 주세요"),
-    straightArm,
-  ] },
+  "seated-front-raise": {
+    sides: "both",
+    measurement: { joints: ["shoulder", "elbow"], calculate: armElevation },
+    checks: [straightArm],
+  },
   "seated-lateral-raise": { sides: "both", checks: [
     check(["shoulder", "elbow", "other:shoulder"], (s, e, other) =>
       (e.x - s.x) * (s.x - other.x) > 0 && e.y >= s.y - distance(s, e) * 0.12,
@@ -302,11 +314,17 @@ function observeForm(points: Keypoint[], side: Side, form: Pick<Check, "joints" 
 }
 
 function evaluateSide(points: Keypoint[], exercise: Exercise, rule: Rule, side: Side): SideResult | null {
-  const a = readPoint(points, side, JOINT_NAMES[exercise.jointA]!);
-  const b = readPoint(points, side, JOINT_NAMES[exercise.jointB]!);
-  const c = readPoint(points, side, JOINT_NAMES[exercise.jointC]!);
-  if (!a || !b || !c) return null;
-  const angle = calcAngle(a, b, c);
+  let angle: number | null;
+  if (rule.measurement) {
+    const required = rule.measurement.joints.map((joint) => readPoint(points, side, joint));
+    angle = required.every((point) => point !== undefined)
+      ? rule.measurement.calculate(...required as Point[]) : null;
+  } else {
+    const a = readPoint(points, side, JOINT_NAMES[exercise.jointA]!);
+    const b = readPoint(points, side, JOINT_NAMES[exercise.jointB]!);
+    const c = readPoint(points, side, JOINT_NAMES[exercise.jointC]!);
+    angle = a && b && c ? calcAngle(a, b, c) : null;
+  }
   if (angle === null) return null;
 
   let hint: string | null = null;
@@ -376,7 +394,7 @@ export function getCameraFramingIssue(
   }
 
   const joints = new Set<JointRef>([
-    a, b, c,
+    ...(rule.measurement?.joints ?? [a, b, c]),
     ...rule.checks.flatMap((form) => form.joints),
     ...(rule.release?.joints ?? []),
   ]);

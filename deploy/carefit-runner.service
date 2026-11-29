@@ -1,0 +1,12 @@
+[Unit]
+Description=CareFit GitHub Actions runner
+
+[Service]
+Type=simple
+WorkingDirectory=%h/actions-runner-carefit
+ExecStart=%h/actions-runner-carefit/runsvc.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

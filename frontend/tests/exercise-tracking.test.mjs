@@ -85,6 +85,28 @@ test("camera framing accepts the rest pose and flags out-of-frame or unreliable 
   assert.match(getCameraFramingIssue([], exercise, 640, 480), /몸이 카메라에/);
 });
 
+test("seated front raise needs raised straight arms, without hip or knee keypoints", () => {
+  const exercise = exercises.find(({ id }) => id === "seated-front-raise");
+  for (const [angle, expected] of [[59, "fail"], [60, "success"], [89, "success"], [90, "perfect"]]) {
+    const radians = angle * Math.PI / 180;
+    const elbow = [100 * Math.sin(radians), 100 * Math.cos(radians)];
+    const points = both({ s: [0, 0], e: elbow, w: elbow.map((value) => value * 2) });
+    assert.equal(analyzePose(points, exercise).best?.level, expected, `${angle} degrees`);
+  }
+  const raised = both({ s: [0, 0], e: [40, 0], w: [80, 0] });
+  assert.equal(analyzePose(raised, exercise).best?.angle, 90);
+  assert.equal(analyzePose(raised, exercise).best?.level, "perfect");
+  assert.equal(getCameraFramingIssue(raised, exercise, 640, 480), null);
+
+  const bent = both({ s: [0, 0], e: [40, 0], w: [40, -40] });
+  assert.equal(analyzePose(bent, exercise).best?.level, "fail");
+  const lowered = both({ s: [0, 0], e: [0, 40], w: [0, 80] });
+  assert.equal(analyzePose(lowered, exercise).best?.level, "fail");
+
+  const hiddenWrist = raised.map((point, index) => index === right.w ? { ...point, score: 0.29 } : point);
+  assert.equal(analyzePose(hiddenWrist, exercise).best, null);
+});
+
 test("camera framing follows one-side and front-leg requirements", () => {
   const plank = exercises.find(({ id }) => id === "kneeling-plank");
   assert.equal(getCameraFramingIssue(pose({ s: [0, 0], h: [35, 20], k: [60, 35] }), plank, 640, 480), null);

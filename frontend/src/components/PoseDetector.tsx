@@ -126,6 +126,7 @@ function smoothAngle(previous: number | null, angle: number | undefined) {
 
 export default function PoseDetector({ exercise, guide, onComplete }: Props) {
   const { holdSeconds, mode, cameraPosition } = guide;
+  const isSeatedFrontRaise = exercise.id === "seated-front-raise";
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoWrapRef = useRef<HTMLDivElement>(null);
@@ -497,11 +498,14 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
             <div className="video-overlay video-overlay-ready">
               <div className="ready-guide">
                 <div className="ready-guide-title">
-                  카메라를 {cameraPosition === "측면" ? "옆쪽" : cameraPosition} 1.5~2m
-                  거리에 두세요
+                  {isSeatedFrontRaise
+                    ? "양쪽 어깨부터 손목까지 화면에 보이게 해주세요"
+                    : <>카메라를 {cameraPosition === "측면" ? "옆쪽" : cameraPosition} 1.5~2m 거리에 두세요</>}
                 </div>
                 <div className="ready-guide-sub">
-                  {cameraPosition === "측면"
+                  {isSeatedFrontRaise
+                    ? "팔을 앞으로 뻗을 공간이 보이도록 카메라를 대각선에 놓아 주세요."
+                    : cameraPosition === "측면"
                     ? "이 운동은 옆모습으로 측정해요. 머리부터 발끝까지 옆모습이 보이게 해주세요."
                     : cameraPosition === "대각선"
                       ? "몸 앞쪽 움직임과 양쪽 관절이 보이도록 앞옆으로 카메라를 놓아 주세요."

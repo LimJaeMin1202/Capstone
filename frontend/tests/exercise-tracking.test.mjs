@@ -303,6 +303,39 @@ test("seated front raise can finish a hold and release at a 500 ms model cadence
   assert.equal(session.stats(4500).goodCount, 1);
 });
 
+test("seated front raise keeps a measured hold through 50-degree jitter and a visible-side change", () => {
+  const session = new ExerciseSession("rep", 2, 0);
+  const sideAt = (angle, side) => {
+    const radians = angle * Math.PI / 180;
+    const body = { h: [0, 100], s: [0, 0], e: [100 * Math.sin(radians), 100 * Math.cos(radians)] };
+    return side === "left" ? pose(body) : pose({}, body);
+  };
+  assert.equal(analyzePose(sideAt(59, "left"), frontExercise).best?.level, "fail");
+  assert.equal(observe(session, frontExercise, sideAt(70, "left"), 0).phase, "holding");
+  assert.equal(session.activeSide, "left");
+  for (const [time, angle, side] of [
+    [500, 53, "right"], [1000, 55, "left"], [1500, 50, "right"],
+    [2000, 59, "left"], [2500, 53, "right"],
+  ]) {
+    const progress = observe(session, frontExercise, sideAt(angle, side), time);
+    assert.equal(progress.kind, "matched", `${time} ms, ${angle} degrees, ${side}`);
+  }
+  assert.equal(session.stats(2500).goodCount, 0);
+  assert.equal(observe(session, frontExercise, sideAt(49, "right"), 3000).phase, "satisfied");
+  assert.equal(observe(session, frontExercise, sideAt(46, "left"), 3500).count, 1);
+  assert.equal(observe(session, frontExercise, sideAt(46, "right"), 4000).count, 1);
+  assert.equal(observe(session, frontExercise, sideAt(46, "right"), 4500).count, 1);
+});
+
+test("seated front raise still requires 60 degrees to start and restarts after losing both sides", () => {
+  const session = new ExerciseSession("rep", 2, 0);
+  const body = { h: [0, 100], s: [0, 0], e: [100, 0] };
+  assert.equal(observe(session, frontExercise, pose({ ...body, e: [77, 64] }), 0).phase, "rest");
+  assert.equal(observe(session, frontExercise, pose(body), 500).phase, "holding");
+  assert.equal(observe(session, frontExercise, [], 1000).phase, "rest");
+  assert.equal(observe(session, frontExercise, pose(body), 1500).remainingSeconds, 2);
+});
+
 function completeFrontHold(session) {
   for (let time = 0; time <= 2400; time += 100) observe(session, frontExercise, frontGood, time);
 }

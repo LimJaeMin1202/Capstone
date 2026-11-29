@@ -80,6 +80,8 @@ interface Rule {
   sides: "one" | "both" | "front";
   checks: Check[];
   angleDirection?: "increasing" | "decreasing";
+  holdMinAngle?: number;
+  switchVisibleSide?: boolean;
   limitDepth?: boolean;
   release?: Pick<Check, "joints" | "matches">;
 }
@@ -126,7 +128,8 @@ const handAtKnee = check(["wrist", "knee", "shoulder", "hip"],
   (w, k, s, h) => closeTo(w, k, s, h, 0.45), "손을 같은 쪽 무릎 가까이에 두세요");
 
 const RULES: Record<string, Rule> = {
-  "seated-front-raise": { sides: "one", checks: [] },
+  // 60°에서 시작한 뒤 2D 관절 추정이 흔들려도 50° 이상이면 유지한다.
+  "seated-front-raise": { sides: "one", checks: [], holdMinAngle: 50, switchVisibleSide: true },
   "seated-lateral-raise": { sides: "both", checks: [
     check(["shoulder", "elbow", "other:shoulder"], (s, e, other) =>
       (e.x - s.x) * (s.x - other.x) > 0 && e.y >= s.y - distance(s, e) * 0.12,
@@ -297,7 +300,7 @@ function observeForm(points: Keypoint[], side: Side, form: Pick<Check, "joints" 
   return required.every((point) => point !== undefined) ? form.matches(...required) : null;
 }
 
-function evaluateSide(points: Keypoint[], exercise: Exercise, rule: Rule, side: Side): SideResult | null {
+function evaluateSide(points: Keypoint[], exercise: Exercise, rule: Rule, side: Side, holding: boolean): SideResult | null {
   const a = readPoint(points, side, JOINT_NAMES[exercise.jointA]!);
   const b = readPoint(points, side, JOINT_NAMES[exercise.jointB]!);
   const c = readPoint(points, side, JOINT_NAMES[exercise.jointC]!);
@@ -313,7 +316,9 @@ function evaluateSide(points: Keypoint[], exercise: Exercise, rule: Rule, side: 
   if (rule.limitDepth && angle < exercise.normalTarget) {
     hint ??= "가이드에 맞춰 조금 덜 굽혀 주세요";
   }
-  const angleLevel = judgeLevel(angle, exercise);
+  const angleLevel = holding && rule.holdMinAngle !== undefined
+    && angle >= rule.holdMinAngle && angle < exercise.allowedTarget
+    ? "success" : judgeLevel(angle, exercise);
   const level = hint ? "fail" : angleLevel;
   const released = rule.release ? observeForm(points, side, rule.release) === true : angleLevel === "fail";
   return {
@@ -404,8 +409,8 @@ export function analyzePose(points: Keypoint[], exercise: Exercise, lockedSide: 
   if (unavailable || !rule) {
     return { left: null, right: null, best: null, activeSide: null, released: false, hint: unavailable };
   }
-  const left = evaluateSide(points, exercise, rule, "left");
-  const right = evaluateSide(points, exercise, rule, "right");
+  const left = evaluateSide(points, exercise, rule, "left", lockedSide !== null);
+  const right = evaluateSide(points, exercise, rule, "right", lockedSide !== null);
   if (rule.sides === "both") {
     const best = left && right ? (RANK[left.level] <= RANK[right.level] ? left : right) : null;
     return {
@@ -416,7 +421,7 @@ export function analyzePose(points: Keypoint[], exercise: Exercise, lockedSide: 
   }
 
   const selected = rule.sides === "front" ? frontLeg(points) : lockedSide;
-  const fixed = rule.sides === "front" || lockedSide !== null;
+  const fixed = rule.sides === "front" || (lockedSide !== null && !rule.switchVisibleSide);
   const candidate = left && right ? (RANK[left.level] >= RANK[right.level] ? left : right) : left ?? right;
   const best = fixed
     ? (selected && (!lockedSide || lockedSide === selected) ? (selected === "left" ? left : right) : null)

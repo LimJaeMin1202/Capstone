@@ -1,13 +1,12 @@
 import type { ExerciseMode } from "../data/exerciseGuides";
 import type { PoseAnalysis, Side } from "./pose.ts";
 
-const OUTSIDE_GRACE_MS = 300;
-const MAX_MEASURED_INTERVAL_MS = 1000;
+const PHASE_GRACE_MS = 300;
 const HOLD_COMPLETION_DELAY_MS = 400;
 const RELEASE_CONFIRM_MS = 400;
 
 type Phase = "rest" | "holding" | "satisfied";
-type ObservationKind = "matched" | "released" | "outside" | "missing";
+type ObservationKind = "matched" | "released" | "missing";
 
 export interface SessionStats {
   mode: ExerciseMode;
@@ -19,80 +18,77 @@ export interface SessionStats {
   totalFrames: number;
 }
 
+// bac88a8 이전의 자세 진입→경과시간 유지→해제 확인 흐름을 현재 화면의 저장 API에 연결한다.
 export class ExerciseSession {
   private mode: ExerciseMode;
+  private holdSeconds: number;
   private startedAt: number;
-  private goalMs: number;
   private phase: Phase = "rest";
-  private previous: { kind: ObservationKind; time: number } | null = null;
-  private lastMatchAt: number | null = null;
-  private heldMs = 0;
-  private releaseMs: number | null = null;
+  private holdStartedAt: number | null = null;
+  private lastInPoseAt = 0;
+  private releaseStartedAt: number | null = null;
+  private lastTickAt: number | null = null;
   private accumulatedMs = 0;
   private goodFrames = 0;
   private measuredFrames = 0;
   private totalFrames = 0;
   private count = 0;
-  private side: Side | null = null;
 
   constructor(mode: ExerciseMode, holdSeconds: number, startedAt: number) {
     this.mode = mode;
-    this.goalMs = holdSeconds * 1000;
+    this.holdSeconds = holdSeconds;
     this.startedAt = startedAt;
   }
 
-  get activeSide(): Side | null {
-    return this.side;
-  }
+  // 이전 구현은 유지 중에도 매 프레임 더 잘 보이는 쪽을 다시 고른다.
+  get activeSide(): Side | null { return null; }
 
   observe(pose: PoseAnalysis | null, now: number) {
     const before = this.phase;
     const previousCount = this.count;
     const best = pose?.best;
-    const kind: ObservationKind = !best ? "missing"
-      : best.level !== "fail" ? "matched"
-      : pose.released ? "released" : "outside";
-    const previous = this.previous;
-    const gap = previous ? now - previous.time : 0;
-    const interval = gap > 0 && gap <= MAX_MEASURED_INTERVAL_MS ? gap : 0;
+    const inPose = best?.level === "success" || best?.level === "perfect";
+    const kind: ObservationKind = !best ? "missing" : inPose ? "matched" : "released";
+
     this.totalFrames++;
     if (best) {
-      this.previous = { kind, time: now };
       this.measuredFrames++;
-    } else {
-      this.interrupt();
+      if (inPose) this.goodFrames++;
     }
 
-    if (kind === "matched") {
-      this.goodFrames++;
-      if (previous?.kind === "matched") this.accumulatedMs += interval;
-      if (this.phase === "holding" && previous?.kind === "matched" && interval > 0) {
-        this.heldMs += interval;
-      } else if (this.phase === "holding" && this.interrupted(now)) {
-        this.heldMs = 0;
+    if (inPose) {
+      if (this.lastTickAt !== null && now > this.lastTickAt) this.accumulatedMs += now - this.lastTickAt;
+      this.lastTickAt = now;
+      this.lastInPoseAt = now;
+    } else if (best && now - this.lastInPoseAt >= PHASE_GRACE_MS) {
+      this.lastTickAt = null;
+    }
+
+    const recentlyInPose = now - this.lastInPoseAt < PHASE_GRACE_MS;
+    if (this.phase === "rest") {
+      this.releaseStartedAt = null;
+      if (inPose) {
+        this.phase = "holding";
+        this.holdStartedAt = now;
       }
-      this.lastMatchAt = now;
-    } else if (this.phase === "holding" && this.interrupted(now)) {
-      this.resetRep();
-    }
-
-    if (this.phase === "rest" && kind === "matched") {
-      this.phase = "holding";
-      this.side = pose?.activeSide ?? null;
-    }
-    if (this.phase === "holding" && this.heldMs >= this.goalMs + HOLD_COMPLETION_DELAY_MS) {
-      this.phase = "satisfied";
-    }
-
-    if (this.phase === "satisfied" && kind === "released" && this.interrupted(now)) {
-      this.releaseMs = this.releaseMs !== null && interval > 0
-        ? this.releaseMs + interval : 0;
-      if (this.releaseMs >= RELEASE_CONFIRM_MS) {
-        if (this.mode === "rep") this.count++;
+    } else if (this.phase === "holding") {
+      this.releaseStartedAt = null;
+      // 예전 동작처럼 각도 측정이 잠깐 사라져도 진입 시각을 보존한다.
+      if (best && (inPose || recentlyInPose)) {
+        if (now - (this.holdStartedAt ?? now) >= this.holdSeconds * 1000 + HOLD_COMPLETION_DELAY_MS) {
+          this.phase = "satisfied";
+        }
+      } else if (best && !recentlyInPose) {
+        this.resetRep();
+      }
+    } else if (!best || (!inPose && !recentlyInPose)) {
+      if (this.releaseStartedAt === null) this.releaseStartedAt = now;
+      if (now - this.releaseStartedAt >= RELEASE_CONFIRM_MS) {
+        this.count++;
         this.resetRep();
       }
     } else {
-      this.releaseMs = null;
+      this.releaseStartedAt = null;
     }
 
     return {
@@ -102,8 +98,9 @@ export class ExerciseSession {
       counted: this.count > previousCount,
       started: before === "rest" && this.phase === "holding",
       completed: before === "holding" && this.phase === "satisfied",
-      remainingSeconds: this.phase === "holding" ? Math.max(0, Math.ceil((this.goalMs - this.heldMs) / 1000))
-        : this.phase === "satisfied" && kind === "matched" ? 0 : null,
+      remainingSeconds: this.phase === "holding" && best
+        ? Math.max(0, Math.ceil((this.holdSeconds * 1000 - (now - (this.holdStartedAt ?? now))) / 1000))
+        : this.phase === "satisfied" && inPose ? 0 : null,
       totalHoldSeconds: Math.floor(this.accumulatedMs / 1000),
     };
   }
@@ -121,20 +118,14 @@ export class ExerciseSession {
   }
 
   interrupt() {
-    this.previous = null;
-    this.releaseMs = null;
+    this.lastTickAt = null;
+    this.releaseStartedAt = null;
     if (this.phase === "holding") this.resetRep();
-  }
-
-  private interrupted(now: number) {
-    return this.lastMatchAt !== null && now - this.lastMatchAt >= OUTSIDE_GRACE_MS;
   }
 
   private resetRep() {
     this.phase = "rest";
-    this.side = null;
-    this.heldMs = 0;
-    this.releaseMs = null;
-    this.lastMatchAt = null;
+    this.holdStartedAt = null;
+    this.releaseStartedAt = null;
   }
 }

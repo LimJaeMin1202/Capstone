@@ -259,12 +259,12 @@ export default function PoseDetector({ exercise, guide, onComplete }: Props) {
       let message = pose.hint ?? "운동 자세를 천천히 만들어 보세요";
       let color = GUIDE_COLOR;
 
-      if (missing) {
-        message = pose.hint ?? "필요한 관절이 화면에 보이게 해주세요";
-        color = WARNING_COLOR;
-      } else if (pendingCount !== null) {
+      if (pendingCount !== null) {
         message = "🎉 " + pendingCount + "회 완료! 다음 자세 준비";
         color = "#1e9e54";
+      } else if (missing) {
+        message = pose.hint ?? "필요한 관절이 화면에 보이게 해주세요";
+        color = WARNING_COLOR;
       } else if (progress.phase === "satisfied") {
         message = mode === "hold" ? "목표 시간에 도달했어요" : "충분해요! 천천히 자세를 풀어 주세요";
         color = "#1e9e54";

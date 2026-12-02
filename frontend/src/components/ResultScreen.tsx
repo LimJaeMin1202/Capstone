@@ -80,7 +80,6 @@ export default function ResultScreen({
 }: Props) {
   const celebration = getCelebration(stats);
   const measured = stats.measuredFrames > 0;
-  const coverage = stats.totalFrames > 0 ? Math.round(stats.measuredFrames * 100 / stats.totalFrames) : 0;
 
   return (
     <div className="result-wrap">
@@ -124,9 +123,6 @@ export default function ResultScreen({
         <div className="result-stat">
           <div className="result-stat-value">{measured ? stats.accuracy + "%" : "—"}</div>
           <div className="result-stat-label">자세 기준 충족률</div>
-          <div className="result-stat-label">
-            {measured ? "측정 " + coverage + "% (" + stats.measuredFrames + "/" + stats.totalFrames + " 프레임)" : "자세를 측정하지 못했어요"}
-          </div>
           {measured && (
             <div className="result-stat-bar">
               <div className="result-stat-bar-fill" style={{ width: stats.accuracy + "%" }} />
